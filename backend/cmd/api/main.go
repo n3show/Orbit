@@ -20,6 +20,8 @@ import (
 
 	"orbit/backend/internal/auth"
 	"orbit/backend/internal/db"
+	"orbit/backend/internal/edges"
+	"orbit/backend/internal/nodes"
 )
 
 func main() {
@@ -61,16 +63,9 @@ func run() error {
 	}
 	defer pool.Close()
 
-	r := chi.NewRouter()
-	r.Use(middleware.Logger, middleware.Recoverer)
-	// Rejects state-changing requests that a browser sends from another origin.
-	r.Use(http.NewCrossOriginProtection().Handler)
-	r.Get("/health", health(pool))
-	r.Route("/auth", auth.NewHandler(db.New(pool), cookieSecure).Routes)
-
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           r,
+		Handler:           newRouter(pool, cookieSecure),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -90,6 +85,25 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// newRouter wires all routes.
+func newRouter(pool *pgxpool.Pool, cookieSecure bool) http.Handler {
+	queries := db.New(pool)
+	authHandler := auth.NewHandler(queries, cookieSecure)
+
+	r := chi.NewRouter()
+	r.Use(middleware.Logger, middleware.Recoverer)
+	// Rejects state-changing requests that a browser sends from another origin.
+	r.Use(http.NewCrossOriginProtection().Handler)
+	r.Get("/health", health(pool))
+	r.Route("/auth", authHandler.Routes)
+	r.Group(func(r chi.Router) {
+		r.Use(middleware.NoCache, authHandler.RequireUser)
+		r.Route("/nodes", nodes.NewHandler(queries).Routes)
+		r.Route("/edges", edges.NewHandler(queries).Routes)
+	})
+	return r
 }
 
 // health reports whether the API can reach the database.
