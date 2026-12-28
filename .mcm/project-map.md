@@ -20,11 +20,21 @@ React + TypeScript + React Flow -> REST/JSON -> Go (chi, pgx, sqlc) -> PostgreSQ
 
 ## Data model
 - users(id, email, password_hash)
+- sessions(token_hash, user_id, created_at, expires_at)
 - nodes(id, user_id, type, title, data jsonb, x, y)
 - edges(id, user_id, source_id, target_id, label)
 
 IDs are UUIDs. Email is unique ignoring case. The database rejects an edge
 unless both nodes belong to the edge's user.
+
+## Auth
+- POST /auth/register, /auth/login, /auth/logout; GET /auth/me.
+- Argon2id password hashes. Sessions last 7 days in an HttpOnly, SameSite=Lax
+  cookie; the database stores only a SHA-256 of the token.
+- Protect routes with `RequireUser`; read the user with `auth.UserFromContext`.
+- Cross-origin state-changing browser requests are rejected.
+- SQL lives in backend/internal/db/queries/. After editing it or adding a
+  migration, run `sqlc generate` in backend/ (sqlc v1.32.0).
 
 ## Build order
 1. Backend skeleton and migrations  2. Auth  3. Nodes and edges API
@@ -32,5 +42,7 @@ unless both nodes belong to the edge's user.
 
 ## Build, run, and verify
 - Run: see README.md (Windows PowerShell).
-- Verify: `go -C backend vet ./...`, `go -C backend build ./...`, then GET /health.
-- Environment: DATABASE_URL (required), HTTP_ADDR (default 127.0.0.1:8080).
+- Verify: `go -C backend vet ./...`, `go -C backend build ./...`,
+  `go -C backend test ./...`, scripts/test-auth.ps1, then GET /health.
+- Environment: DATABASE_URL (required), HTTP_ADDR (default 127.0.0.1:8080),
+  COOKIE_SECURE (default true; false for local HTTP testing).

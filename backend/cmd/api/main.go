@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -16,6 +17,9 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
+
+	"orbit/backend/internal/auth"
+	"orbit/backend/internal/db"
 )
 
 func main() {
@@ -37,6 +41,15 @@ func run() error {
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
+	// Session cookies are HTTPS-only unless COOKIE_SECURE=false (local development).
+	cookieSecure := true
+	if v := os.Getenv("COOKIE_SECURE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("COOKIE_SECURE must be true or false: %w", err)
+		}
+		cookieSecure = b
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -50,7 +63,10 @@ func run() error {
 
 	r := chi.NewRouter()
 	r.Use(middleware.Logger, middleware.Recoverer)
+	// Rejects state-changing requests that a browser sends from another origin.
+	r.Use(http.NewCrossOriginProtection().Handler)
 	r.Get("/health", health(pool))
+	r.Route("/auth", auth.NewHandler(db.New(pool), cookieSecure).Routes)
 
 	srv := &http.Server{
 		Addr:              addr,
