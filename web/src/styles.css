@@ -31,7 +31,8 @@
   /* Controls */
   button,
   input,
-  select {
+  select,
+  textarea {
     font: inherit;
     color: inherit;
     min-height: 36px;
@@ -138,11 +139,16 @@ header h1 {
 .add-node {
   display: flex;
   gap: 8px;
-  flex: 0 1 440px;
+  flex: 0 1 640px;
   min-width: 0;
 }
 
 .add-node input {
+  flex: 2;
+  min-width: 80px;
+}
+
+.add-node select {
   flex: 1;
   min-width: 0;
 }
@@ -165,10 +171,17 @@ header h1 {
   background: #fdecea;
 }
 
+.workspace {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
 .flow {
   position: relative;
   flex: 1;
-  min-height: 0;
+  min-width: 0;
 }
 
 .hint {
@@ -183,7 +196,7 @@ header h1 {
   pointer-events: none;
 }
 
-/* Nodes: every type has its own outline as well as its own color. */
+/* Nodes: the shape and color come from the type. */
 .node {
   display: flex;
   align-items: center;
@@ -213,9 +226,10 @@ header h1 {
   font-weight: 600;
 }
 
-.node-person {
+/* --type-color and --on-type-color come from the node's type. */
+.node-pill {
   padding: 6px 20px 6px 8px;
-  border: 2px solid #b8336a;
+  border: 2px solid var(--type-color);
   border-radius: 999px;
   background: #fff;
 }
@@ -227,25 +241,32 @@ header h1 {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  color: #fff;
-  background: #b8336a;
+  color: var(--on-type-color);
+  background: var(--type-color);
   font-weight: 600;
 }
 
-.node-note {
-  background: linear-gradient(225deg, transparent 12px, #ffe48f 12.5px);
+.node-paper {
+  color: var(--on-type-color);
+  background: linear-gradient(225deg, transparent 12px, var(--type-color) 12.5px);
 }
 
-.node-job {
-  border-left: 8px solid #7fd1c0;
+.node-block {
+  border-left: 8px solid color-mix(in srgb, var(--type-color) 45%, #fff);
   border-radius: 3px;
-  color: #fff;
-  background: #0f5e57;
+  color: var(--on-type-color);
+  background: var(--type-color);
+  background-clip: padding-box;
 }
 
-.node-category {
-  border: 2px dashed #5a48b0;
-  background: #e9e5fa;
+.node-dashed {
+  border: 2px dashed var(--type-color);
+  background: color-mix(in srgb, var(--type-color) 14%, #fff);
+}
+
+.node-untyped {
+  border: 1px solid var(--line);
+  background: #fff;
 }
 
 .react-flow__node.selected .node,
@@ -287,6 +308,89 @@ header h1 {
   stroke-width: 3;
 }
 
+/* Node panel */
+.panel {
+  flex: none;
+  width: 340px;
+  padding: 16px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.panel,
+.panel form,
+.panel fieldset {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.panel fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.panel input,
+.panel select,
+.panel textarea {
+  width: 100%;
+}
+
+.panel textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.panel h2 {
+  font-size: 18px;
+}
+
+.panel h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row-text button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+
+.row-text small {
+  display: block;
+}
+
 /* Dialogs */
 dialog {
   width: min(380px, calc(100vw - 32px));
@@ -310,6 +414,39 @@ dialog h2 {
   font-size: 20px;
 }
 
+dialog .rows {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.shapes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.shapes label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shapes input {
+  min-height: 0;
+}
+
+.shapes .node {
+  min-width: 0;
+}
+
+dialog input[type='color'] {
+  width: 72px;
+  padding: 4px;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -318,12 +455,28 @@ dialog h2 {
 
 @media (max-width: 720px) {
   .user {
-    visibility: hidden;
-    width: 0;
+    display: none;
   }
 
   .add-node {
     order: 1;
+    flex-wrap: wrap;
     flex-basis: 100%;
+  }
+
+  .add-node input {
+    flex-basis: 100%;
+  }
+
+  header h1 {
+    margin-right: auto;
+  }
+
+  .panel {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    width: auto;
+    border-left: 0;
   }
 }

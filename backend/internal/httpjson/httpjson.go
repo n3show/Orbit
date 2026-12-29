@@ -1,4 +1,4 @@
-// Package httpjson reads and writes the JSON bodies of the nodes and edges APIs.
+// Package httpjson reads and writes the JSON bodies of the nodes, node types and edges APIs.
 package httpjson
 
 import (

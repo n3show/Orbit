@@ -23,6 +23,10 @@ func TestInvalidRequests(t *testing.T) {
 		{"long label", "POST", "/edges", `{` + ends + `,"label":"` + strings.Repeat("a", 201) + `"}`},
 		{"NUL in label", "POST", "/edges", `{` + ends + `,"label":"a\u0000b"}`},
 		{"user_id is not accepted", "POST", "/edges", `{` + ends + `,"user_id":"x"}`},
+		{"patch no label", "PATCH", "/edges/00000000-0000-0000-0000-000000000001", `{}`},
+		{"patch long label", "PATCH", "/edges/00000000-0000-0000-0000-000000000001", `{"label":"` + strings.Repeat("a", 201) + `"}`},
+		{"patch ends", "PATCH", "/edges/00000000-0000-0000-0000-000000000001", `{"label":"a",` + ends + `}`},
+		{"patch bad id", "PATCH", "/edges/abc", `{"label":"a"}`},
 		{"delete bad id", "DELETE", "/edges/abc", ""},
 	}
 	for _, tt := range tests {

@@ -12,14 +12,14 @@ import (
 )
 
 const createNode = `-- name: CreateNode :one
-INSERT INTO nodes (user_id, type, title, data, x, y)
+INSERT INTO nodes (user_id, type_id, title, data, x, y)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, user_id, type, title, data, x, y
+RETURNING id, user_id, title, data, x, y, type_id
 `
 
 type CreateNodeParams struct {
 	UserID pgtype.UUID
-	Type   string
+	TypeID pgtype.UUID
 	Title  string
 	Data   []byte
 	X      float64
@@ -29,7 +29,7 @@ type CreateNodeParams struct {
 func (q *Queries) CreateNode(ctx context.Context, arg CreateNodeParams) (Node, error) {
 	row := q.db.QueryRow(ctx, createNode,
 		arg.UserID,
-		arg.Type,
+		arg.TypeID,
 		arg.Title,
 		arg.Data,
 		arg.X,
@@ -39,11 +39,11 @@ func (q *Queries) CreateNode(ctx context.Context, arg CreateNodeParams) (Node, e
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
-		&i.Type,
 		&i.Title,
 		&i.Data,
 		&i.X,
 		&i.Y,
+		&i.TypeID,
 	)
 	return i, err
 }
@@ -68,7 +68,7 @@ func (q *Queries) DeleteNode(ctx context.Context, arg DeleteNodeParams) (int64, 
 }
 
 const getNode = `-- name: GetNode :one
-SELECT id, user_id, type, title, data, x, y
+SELECT id, user_id, title, data, x, y, type_id
 FROM nodes
 WHERE user_id = $1 AND id = $2
 `
@@ -84,11 +84,11 @@ func (q *Queries) GetNode(ctx context.Context, arg GetNodeParams) (Node, error) 
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
-		&i.Type,
 		&i.Title,
 		&i.Data,
 		&i.X,
 		&i.Y,
+		&i.TypeID,
 	)
 	return i, err
 }
@@ -97,7 +97,7 @@ const listNeighbors = `-- name: ListNeighbors :many
 SELECT edges.id AS edge_id,
        edges.label,
        (edges.source_id = $1)::boolean AS outgoing,
-       nodes.id, nodes.user_id, nodes.type, nodes.title, nodes.data, nodes.x, nodes.y
+       nodes.id, nodes.user_id, nodes.title, nodes.data, nodes.x, nodes.y, nodes.type_id
 FROM edges
 JOIN nodes ON nodes.user_id = edges.user_id
     AND nodes.id = CASE WHEN edges.source_id = $1 THEN edges.target_id ELSE edges.source_id END
@@ -134,11 +134,11 @@ func (q *Queries) ListNeighbors(ctx context.Context, arg ListNeighborsParams) ([
 			&i.Outgoing,
 			&i.Node.ID,
 			&i.Node.UserID,
-			&i.Node.Type,
 			&i.Node.Title,
 			&i.Node.Data,
 			&i.Node.X,
 			&i.Node.Y,
+			&i.Node.TypeID,
 		); err != nil {
 			return nil, err
 		}
@@ -151,7 +151,7 @@ func (q *Queries) ListNeighbors(ctx context.Context, arg ListNeighborsParams) ([
 }
 
 const listNodes = `-- name: ListNodes :many
-SELECT id, user_id, type, title, data, x, y
+SELECT id, user_id, title, data, x, y, type_id
 FROM nodes
 WHERE user_id = $1
 ORDER BY id
@@ -169,11 +169,11 @@ func (q *Queries) ListNodes(ctx context.Context, userID pgtype.UUID) ([]Node, er
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
-			&i.Type,
 			&i.Title,
 			&i.Data,
 			&i.X,
 			&i.Y,
+			&i.TypeID,
 		); err != nil {
 			return nil, err
 		}
@@ -187,29 +187,32 @@ func (q *Queries) ListNodes(ctx context.Context, userID pgtype.UUID) ([]Node, er
 
 const updateNode = `-- name: UpdateNode :one
 UPDATE nodes
-SET type  = COALESCE($1, type),
-    title = COALESCE($2, title),
-    data  = COALESCE($3, data),
-    x     = COALESCE($4, x),
-    y     = COALESCE($5, y)
-WHERE user_id = $6 AND id = $7
-RETURNING id, user_id, type, title, data, x, y
+SET type_id = CASE WHEN $1::boolean THEN $2 ELSE type_id END,
+    title   = COALESCE($3, title),
+    data    = COALESCE($4, data),
+    x       = COALESCE($5, x),
+    y       = COALESCE($6, y)
+WHERE user_id = $7 AND id = $8
+RETURNING id, user_id, title, data, x, y, type_id
 `
 
 type UpdateNodeParams struct {
-	Type   pgtype.Text
-	Title  pgtype.Text
-	Data   []byte
-	X      pgtype.Float8
-	Y      pgtype.Float8
-	UserID pgtype.UUID
-	ID     pgtype.UUID
+	SetType bool
+	TypeID  pgtype.UUID
+	Title   pgtype.Text
+	Data    []byte
+	X       pgtype.Float8
+	Y       pgtype.Float8
+	UserID  pgtype.UUID
+	ID      pgtype.UUID
 }
 
-// Fields that are NULL keep their current value.
+// Fields that are NULL keep their current value. The type can be set to NULL, so
+// it changes only if set_type is true.
 func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (Node, error) {
 	row := q.db.QueryRow(ctx, updateNode,
-		arg.Type,
+		arg.SetType,
+		arg.TypeID,
 		arg.Title,
 		arg.Data,
 		arg.X,
@@ -221,11 +224,11 @@ func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (Node, e
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
-		&i.Type,
 		&i.Title,
 		&i.Data,
 		&i.X,
 		&i.Y,
+		&i.TypeID,
 	)
 	return i, err
 }

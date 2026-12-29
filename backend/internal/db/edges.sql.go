@@ -93,3 +93,29 @@ func (q *Queries) ListEdges(ctx context.Context, userID pgtype.UUID) ([]Edge, er
 	}
 	return items, nil
 }
+
+const updateEdgeLabel = `-- name: UpdateEdgeLabel :one
+UPDATE edges
+SET label = $3
+WHERE user_id = $1 AND id = $2
+RETURNING id, user_id, source_id, target_id, label
+`
+
+type UpdateEdgeLabelParams struct {
+	UserID pgtype.UUID
+	ID     pgtype.UUID
+	Label  string
+}
+
+func (q *Queries) UpdateEdgeLabel(ctx context.Context, arg UpdateEdgeLabelParams) (Edge, error) {
+	row := q.db.QueryRow(ctx, updateEdgeLabel, arg.UserID, arg.ID, arg.Label)
+	var i Edge
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.SourceID,
+		&i.TargetID,
+		&i.Label,
+	)
+	return i, err
+}

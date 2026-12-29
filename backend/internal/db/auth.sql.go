@@ -29,9 +29,23 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 
 const createUser = `-- name: CreateUser :one
 
-INSERT INTO users (email, password_hash)
-VALUES ($1, $2)
-RETURNING id, email
+WITH new_user AS (
+    INSERT INTO users (email, password_hash)
+    VALUES ($1, $2)
+    RETURNING id, email
+), default_types AS (
+    INSERT INTO node_types (user_id, name, color, shape)
+    SELECT new_user.id, defaults.name, defaults.color, defaults.shape
+    FROM new_user
+    CROSS JOIN (VALUES
+        ('Person', '#b8336a', 'pill'),
+        ('Note', '#ffe48f', 'paper'),
+        ('Job', '#0f5e57', 'block'),
+        ('Category', '#5a48b0', 'dashed')
+    ) AS defaults (name, color, shape)
+)
+SELECT id, email
+FROM new_user
 `
 
 type CreateUserParams struct {
@@ -46,6 +60,7 @@ type CreateUserRow struct {
 
 // Registration, login and session lookup cannot filter by user_id: the user is
 // not known yet. They are keyed by email or by the secret session token.
+// Creates the user together with the default node types.
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
 	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.PasswordHash)
 	var i CreateUserRow

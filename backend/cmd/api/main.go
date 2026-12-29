@@ -22,6 +22,7 @@ import (
 	"orbit/backend/internal/db"
 	"orbit/backend/internal/edges"
 	"orbit/backend/internal/nodes"
+	"orbit/backend/internal/nodetypes"
 )
 
 func main() {
@@ -101,6 +102,7 @@ func newRouter(pool *pgxpool.Pool, cookieSecure bool) http.Handler {
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.NoCache, authHandler.RequireUser)
 		r.Route("/nodes", nodes.NewHandler(queries).Routes)
+		r.Route("/node-types", nodetypes.NewHandler(queries).Routes)
 		r.Route("/edges", edges.NewHandler(queries).Routes)
 	})
 	return r

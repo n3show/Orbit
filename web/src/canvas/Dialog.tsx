@@ -4,13 +4,14 @@ interface Props {
   title: string;
   children?: ReactNode;
   action: string;
+  cancel?: string;
   danger?: boolean;
   busy?: boolean;
   onSubmit: () => void;
   onCancel: () => void;
 }
 
-export function Dialog({ title, children, action, danger, busy, onSubmit, onCancel }: Props) {
+export function Dialog({ title, children, action, cancel = 'Cancel', danger, busy, onSubmit, onCancel }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -37,7 +38,7 @@ export function Dialog({ title, children, action, danger, busy, onSubmit, onCanc
         {children}
         <div className="dialog-actions">
           <button type="button" disabled={busy} onClick={onCancel}>
-            Cancel
+            {cancel}
           </button>
           <button className={danger ? 'danger' : 'primary'} disabled={busy}>
             {action}
