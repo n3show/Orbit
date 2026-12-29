@@ -72,9 +72,35 @@ curl.exe -i http://127.0.0.1:8080/health
 `200 {"status":"ok"}` means the API can reach the database.
 `503 {"status":"unavailable"}` means it cannot.
 
-### Stop
+## Run the web app (Windows PowerShell)
 
-Press `Ctrl+C` in the API window, then:
+You need Node.js 24, or 22.12 or newer. The API must be running on
+`127.0.0.1:8080`. Start it with cookies allowed over local HTTP:
+
+```powershell
+$env:COOKIE_SECURE = "false"
+go -C backend run ./cmd/api
+```
+
+In a second window, from the project root:
+
+```powershell
+npm.cmd --prefix web ci
+npm.cmd --prefix web run dev
+```
+
+Open http://localhost:5173. The dev server forwards API requests to the API.
+
+Tests and production build:
+
+```powershell
+npm.cmd --prefix web test
+npm.cmd --prefix web run build
+```
+
+## Stop
+
+Press `Ctrl+C` in the web and API windows, then:
 
 ```powershell
 docker compose down
