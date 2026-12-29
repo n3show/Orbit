@@ -19,11 +19,19 @@ type Edge struct {
 type Node struct {
 	ID     pgtype.UUID
 	UserID pgtype.UUID
-	Type   string
 	Title  string
 	Data   []byte
 	X      float64
 	Y      float64
+	TypeID pgtype.UUID
+}
+
+type NodeType struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+	Name   string
+	Color  string
+	Shape  string
 }
 
 type Session struct {

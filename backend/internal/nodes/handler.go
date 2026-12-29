@@ -1,4 +1,4 @@
-// Package nodes serves the nodes API: people, notes, jobs and categories.
+// Package nodes serves the nodes API: everything that a user puts on the canvas.
 package nodes
 
 import (
@@ -44,16 +44,16 @@ func (h *Handler) Routes(r chi.Router) {
 }
 
 type node struct {
-	ID    pgtype.UUID     `json:"id"`
-	Type  string          `json:"type"`
-	Title string          `json:"title"`
-	Data  json.RawMessage `json:"data"`
-	X     float64         `json:"x"`
-	Y     float64         `json:"y"`
+	ID     pgtype.UUID     `json:"id"`
+	TypeID pgtype.UUID     `json:"type_id"` // null if the node has no type
+	Title  string          `json:"title"`
+	Data   json.RawMessage `json:"data"`
+	X      float64         `json:"x"`
+	Y      float64         `json:"y"`
 }
 
 func toNode(n db.Node) node {
-	return node{ID: n.ID, Type: n.Type, Title: n.Title, Data: n.Data, X: n.X, Y: n.Y}
+	return node{ID: n.ID, TypeID: n.TypeID, Title: n.Title, Data: n.Data, X: n.X, Y: n.Y}
 }
 
 // neighbor is one edge of a node together with the node at its other end.
@@ -66,23 +66,27 @@ type neighbor struct {
 
 // input is the body of POST and PATCH. Fields that were not sent are nil.
 type input struct {
-	Type  *string         `json:"type"`
-	Title *string         `json:"title"`
-	Data  json.RawMessage `json:"data"`
-	X     *float64        `json:"x"`
-	Y     *float64        `json:"y"`
+	TypeID optionalID      `json:"type_id"`
+	Title  *string         `json:"title"`
+	Data   json.RawMessage `json:"data"`
+	X      *float64        `json:"x"`
+	Y      *float64        `json:"y"`
+}
+
+// optionalID tells a field that was not sent from one that was sent as null.
+type optionalID struct {
+	sent bool
+	id   pgtype.UUID
+}
+
+func (o *optionalID) UnmarshalJSON(b []byte) error {
+	o.sent = true
+	return o.id.UnmarshalJSON(b)
 }
 
 // validate checks the fields that were sent and trims the title. It returns a
 // message for the client, or "" if the input is valid.
 func (in *input) validate() string {
-	if in.Type != nil {
-		switch *in.Type {
-		case "person", "note", "job", "category":
-		default:
-			return "type must be person, note, job or category"
-		}
-	}
 	if in.Title != nil {
 		title := strings.TrimSpace(*in.Title)
 		if n := utf8.RuneCountInString(title); n == 0 || n > maxTitleLen {
@@ -134,8 +138,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !httpjson.Read(w, r, maxBodyBytes, &in) {
 		return
 	}
-	if in.Type == nil || in.Title == nil {
-		httpjson.Error(w, http.StatusBadRequest, "type and title are required")
+	if in.Title == nil {
+		httpjson.Error(w, http.StatusBadRequest, "title is required")
 		return
 	}
 	if msg := in.validate(); msg != "" {
@@ -144,7 +148,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, _ := auth.UserFromContext(r.Context())
-	params := db.CreateNodeParams{UserID: user.ID, Type: *in.Type, Title: *in.Title, Data: in.Data}
+	params := db.CreateNodeParams{UserID: user.ID, TypeID: in.TypeID.id, Title: *in.Title, Data: in.Data}
 	if params.Data == nil {
 		params.Data = []byte("{}")
 	}
@@ -179,10 +183,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, _ := auth.UserFromContext(r.Context())
-	params := db.UpdateNodeParams{UserID: user.ID, ID: id, Data: in.Data}
-	if in.Type != nil {
-		params.Type = pgtype.Text{String: *in.Type, Valid: true}
-	}
+	params := db.UpdateNodeParams{UserID: user.ID, ID: id, SetType: in.TypeID.sent, TypeID: in.TypeID.id, Data: in.Data}
 	if in.Title != nil {
 		params.Title = pgtype.Text{String: *in.Title, Valid: true}
 	}
@@ -244,14 +245,18 @@ func (h *Handler) neighbors(w http.ResponseWriter, r *http.Request) {
 	httpjson.Write(w, http.StatusOK, out)
 }
 
-// writeQueryError sends 404 for a missing node, which includes other users'
-// nodes, and 400 for data that is valid JSON but that jsonb cannot store.
+// writeQueryError sends 404 for a missing node or type, which includes those of
+// other users, and 400 for data that is valid JSON but that jsonb cannot store.
 func writeQueryError(w http.ResponseWriter, r *http.Request, action string, err error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpjson.Error(w, http.StatusNotFound, "node not found")
 		return
 	}
 	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" { // foreign_key_violation
+		httpjson.Error(w, http.StatusNotFound, "type not found")
+		return
+	}
 	if errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, "22") { // data_exception
 		httpjson.Error(w, http.StatusBadRequest, "data contains a value that cannot be stored")
 		return

@@ -1,32 +1,42 @@
 import { useState, type FormEvent } from 'react';
 
 import type { NodeType } from '../api/client';
-import { typeNames } from './OrbitNode';
 
 interface Props {
+  types: NodeType[];
+  nodes: { id: string; title: string }[];
+  /** The selected node, or "". It is the default for "Link to". */
+  selectedId: string;
   /** Resolves to false if the node was not saved. */
-  onAdd: (type: NodeType, title: string) => Promise<boolean>;
+  onAdd: (title: string, typeId: string | null, linkFrom: string) => Promise<boolean>;
 }
 
-export function AddNodeForm({ onAdd }: Props) {
-  const [type, setType] = useState<NodeType>('note');
+export function AddNodeForm({ types, nodes, selectedId, onAdd }: Props) {
+  const [typeId, setTypeId] = useState('');
   const [title, setTitle] = useState('');
+  // The user's own choice. It is dropped when another node is selected.
+  const [choice, setChoice] = useState<{ selectedId: string; linkTo: string }>();
   const [busy, setBusy] = useState(false);
+
+  const type = types.some((t) => t.id === typeId) ? typeId : '';
+  const wanted = choice?.selectedId === selectedId ? choice.linkTo : selectedId;
+  const linkTo = nodes.some((n) => n.id === wanted) ? wanted : '';
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    if (await onAdd(type, title)) setTitle('');
+    if (await onAdd(title, type || null, linkTo)) setTitle('');
     setBusy(false);
   }
 
   return (
     <form className="add-node" onSubmit={submit}>
-      <select aria-label="Type" value={type} onChange={(e) => setType(e.target.value as NodeType)}>
-        {Object.entries(typeNames).map(([value, name]) => (
-          <option key={value} value={value}>
-            {name}
+      <select aria-label="Type" value={type} onChange={(e) => setTypeId(e.target.value)}>
+        <option value="">No type</option>
+        {types.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
           </option>
         ))}
       </select>
@@ -38,6 +48,18 @@ export function AddNodeForm({ onAdd }: Props) {
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
+      <select
+        aria-label="Link to"
+        value={linkTo}
+        onChange={(e) => setChoice({ selectedId, linkTo: e.target.value })}
+      >
+        <option value="">No link</option>
+        {nodes.map((n) => (
+          <option key={n.id} value={n.id}>
+            Link to {n.title}
+          </option>
+        ))}
+      </select>
       <button className="primary" disabled={busy}>
         Add
       </button>

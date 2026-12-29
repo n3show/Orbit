@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -35,6 +36,7 @@ func NewHandler(queries *db.Queries) *Handler {
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/", h.list)
 	r.Post("/", h.create)
+	r.Patch("/{id}", h.update)
 	r.Delete("/{id}", h.delete)
 }
 
@@ -76,14 +78,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpjson.Error(w, http.StatusBadRequest, "source_id and target_id are required")
 		return
 	}
-	label := strings.TrimSpace(in.Label)
-	if utf8.RuneCountInString(label) > maxLabelLen {
-		httpjson.Error(w, http.StatusBadRequest, "label must be at most 200 characters")
-		return
-	}
-	// PostgreSQL cannot store NUL in text.
-	if strings.ContainsRune(label, 0) {
-		httpjson.Error(w, http.StatusBadRequest, "label contains an invalid character")
+	label, ok := cleanLabel(w, in.Label)
+	if !ok {
 		return
 	}
 
@@ -105,6 +101,56 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.Write(w, http.StatusCreated, toEdge(row))
+}
+
+// update changes the label. The ends of an edge cannot change.
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpjson.PathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Label *string `json:"label"`
+	}
+	if !httpjson.Read(w, r, maxBodyBytes, &in) {
+		return
+	}
+	if in.Label == nil {
+		httpjson.Error(w, http.StatusBadRequest, "label is required")
+		return
+	}
+	label, ok := cleanLabel(w, *in.Label)
+	if !ok {
+		return
+	}
+
+	user, _ := auth.UserFromContext(r.Context())
+	row, err := h.queries.UpdateEdgeLabel(r.Context(), db.UpdateEdgeLabelParams{UserID: user.ID, ID: id, Label: label})
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpjson.Error(w, http.StatusNotFound, "edge not found")
+		return
+	}
+	if err != nil {
+		httpjson.ServerError(w, r, "update edge", err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, toEdge(row))
+}
+
+// cleanLabel trims the label. If it is invalid, it writes the error response
+// and returns false.
+func cleanLabel(w http.ResponseWriter, label string) (string, bool) {
+	label = strings.TrimSpace(label)
+	if utf8.RuneCountInString(label) > maxLabelLen {
+		httpjson.Error(w, http.StatusBadRequest, "label must be at most 200 characters")
+		return "", false
+	}
+	// PostgreSQL cannot store NUL in text.
+	if strings.ContainsRune(label, 0) {
+		httpjson.Error(w, http.StatusBadRequest, "label contains an invalid character")
+		return "", false
+	}
+	return label, true
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {

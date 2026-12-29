@@ -8,6 +8,6 @@ export default defineConfig({
   server: {
     // The browser only talks to Vite, so the session cookie is first-party and
     // the API sees same-origin requests.
-    proxy: { '/auth': api, '/nodes': api, '/edges': api },
+    proxy: { '/auth': api, '/nodes': api, '/node-types': api, '/edges': api },
   },
 });

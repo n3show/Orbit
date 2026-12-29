@@ -55,6 +55,21 @@ go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir backend/migrations pos
 Use `status` instead of `up` to see what has been applied, or `down` to undo
 the latest migration (this drops that table and its data).
 
+Make a backup before you apply a new migration to data you want to keep:
+
+```powershell
+docker compose exec db pg_dump -U orbit -d orbit -Fc -f /tmp/orbit.dump
+docker compose cp db:/tmp/orbit.dump ../orbit-backup.dump
+```
+
+To go back to that backup, stop the API and run:
+
+```powershell
+docker compose cp ../orbit-backup.dump db:/tmp/orbit.dump
+docker compose exec db psql -U orbit -d postgres -c "DROP DATABASE orbit WITH (FORCE)" -c "CREATE DATABASE orbit"
+docker compose exec db pg_restore -U orbit -d orbit /tmp/orbit.dump
+```
+
 ### 6. Start the API
 
 ```powershell

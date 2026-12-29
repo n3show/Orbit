@@ -20,19 +20,19 @@ func TestInvalidRequests(t *testing.T) {
 		name, method, path, body string
 		want                     int
 	}{
-		{"missing type", "POST", "/nodes", `{"title":"a"}`, 400},
-		{"missing title", "POST", "/nodes", `{"type":"note"}`, 400},
-		{"unknown type", "POST", "/nodes", `{"type":"account","title":"a"}`, 400},
-		{"blank title", "POST", "/nodes", `{"type":"note","title":"  "}`, 400},
-		{"long title", "POST", "/nodes", `{"type":"note","title":"` + strings.Repeat("é", 201) + `"}`, 400},
-		{"NUL in title", "POST", "/nodes", `{"type":"note","title":"a\u0000b"}`, 400},
-		{"data is an array", "POST", "/nodes", `{"type":"note","title":"a","data": []}`, 400},
-		{"data is null", "POST", "/nodes", `{"type":"note","title":"a","data":null}`, 400},
-		{"x out of range", "POST", "/nodes", `{"type":"note","title":"a","x":1e999}`, 400},
-		{"user_id is not accepted", "POST", "/nodes", `{"type":"note","title":"a","user_id":"x"}`, 400},
-		{"two JSON values", "POST", "/nodes", `{"type":"note","title":"a"}{}`, 400},
+		{"missing title", "POST", "/nodes", `{"data":{}}`, 400},
+		{"bad type_id", "POST", "/nodes", `{"type_id":"note","title":"a"}`, 400},
+		{"type name is not accepted", "POST", "/nodes", `{"type":"note","title":"a"}`, 400},
+		{"blank title", "POST", "/nodes", `{"title":"  "}`, 400},
+		{"long title", "POST", "/nodes", `{"title":"` + strings.Repeat("é", 201) + `"}`, 400},
+		{"NUL in title", "POST", "/nodes", `{"title":"a\u0000b"}`, 400},
+		{"data is an array", "POST", "/nodes", `{"title":"a","data": []}`, 400},
+		{"data is null", "POST", "/nodes", `{"title":"a","data":null}`, 400},
+		{"x out of range", "POST", "/nodes", `{"title":"a","x":1e999}`, 400},
+		{"user_id is not accepted", "POST", "/nodes", `{"title":"a","user_id":"x"}`, 400},
+		{"two JSON values", "POST", "/nodes", `{"title":"a"}{}`, 400},
 		{"body too large", "POST", "/nodes", `{"title":"` + strings.Repeat("a", maxBodyBytes) + `"}`, 413},
-		{"patch unknown type", "PATCH", id, `{"type":"x"}`, 400},
+		{"patch bad type_id", "PATCH", id, `{"type_id":"x"}`, 400},
 		{"patch blank title", "PATCH", id, `{"title":""}`, 400},
 		{"patch data is a string", "PATCH", id, `{"data":"x"}`, 400},
 		{"get bad id", "GET", "/nodes/abc", "", 400},
@@ -52,7 +52,7 @@ func TestInvalidRequests(t *testing.T) {
 		})
 	}
 
-	req := httptest.NewRequest("POST", "/nodes", strings.NewReader(`{"type":"note","title":"a"}`))
+	req := httptest.NewRequest("POST", "/nodes", strings.NewReader(`{"title":"a"}`))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnsupportedMediaType {
